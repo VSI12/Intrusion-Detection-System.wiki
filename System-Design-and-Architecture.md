@@ -8,42 +8,64 @@ The **System Design and Architecture** of the Intrusion Detection System (IDS) i
 
 ## Core Components
 
-### 1. **Frontend (Flask Web Application)**
-   - **Role:** The Flask web application serves as the user interface where users can upload network traffic data and view the results of the machine learning classification.
-   - **Why Flask?** Flask was chosen because it is lightweight and easy to set up, with a minimal footprint. It also supports serving RESTful APIs, which is perfect for this project.
-   - **Deployment:** The Flask app is containerized using Docker, allowing it to be easily deployed on AWS EC2 instances.
-   
-### 2. **Machine Learning Model (ML Model)**
-   - **Role:** The trained machine learning model classifies network traffic data as either normal or an intrusion based on the patterns learned from the NSL-KDD dataset.
-   - **Why ML?** Using a machine learning model provides flexibility in detecting various types of attacks, especially novel or evolving threats that may not be covered by traditional rule-based systems.
-   - **Model Deployment:** The model is deployed as a serialized `.joblib` file, and inference is performed by the Flask application when new data is uploaded.
+This section describes the major AWS services and components used in the system, along with the reasoning behind their inclusion in the architecture.
 
-### 3. **AWS EC2 (Compute)**
-   - **Role:** EC2 instances are used to host the Flask web application and run machine learning inference tasks. EC2 allows for flexible compute resources based on demand.
-   - **Why EC2?** EC2 provides full control over the environment, offering a balance between flexibility and cost. It’s well-suited for the Flask application, which does not require specialized hardware or serverless functionality.
-   - **Scaling:** EC2 Auto Scaling groups can be set up to handle traffic spikes, ensuring that enough instances are available during high-demand periods.
+### 1. **Amazon ECS with Fargate**
+- **What:** Container orchestration service running serverless containers.
+- **Why:** Fargate eliminates the need to manage EC2 instances and scales containers automatically. Two separate ECS services are used:
+  - **Next.js Frontend**: Deployed in private subnets behind an Application Load Balancer.
+  - **Flask Backend**: Also deployed in private subnets, behind its own ALB.
+- **Benefit:** Isolation between services, simplified scaling, cost-efficient serverless model.
 
-### 4. **AWS S3 (File Storage)**
-   - **Role:** S3 is used to store the uploaded network traffic files before they are processed.
-   - **Why S3?** S3 is highly durable and scalable, making it the ideal choice for storing files. It also integrates easily with other AWS services, such as Lambda and SQS, for event-driven processing.
-   - **Event Notifications:** When a file is uploaded to S3, an event notification triggers the next stage in the data processing pipeline.
+### 2. **Application Load Balancers (ALBs)**
+- **What:** Layer 7 load balancers for routing HTTP/HTTPS traffic.
+- **Why:** Two ALBs are used:
+  - One in front of the Next.js frontend
+  - One in front of the Flask backend
+- **Benefit:** Enables intelligent routing and ensures public access is controlled via Route 53 and security groups.
 
-### 5. **AWS Lambda (Serverless Data Processing)**
-   - **Role:** Lambda functions are used to preprocess the uploaded data. When a file is uploaded to S3, it triggers a Lambda function that handles tasks such as data validation and transformation.
-   - **Why Lambda?** Lambda offers a serverless architecture that eliminates the need to manage infrastructure for small, event-driven tasks. It’s cost-efficient and scales automatically with demand.
-   - **Integration with S3:** Lambda is automatically triggered by S3 upload events, ensuring that data processing starts as soon as a file is uploaded.
+### 3. **Route 53**
+- **What:** AWS DNS and domain management service.
+- **Why:** Routes domain traffic to the frontend ALB.
+- **Benefit:** Seamless domain name resolution and potential for routing policies (e.g., latency-based).
 
-### 6. **AWS SQS (Queue for Data Flow)**
-   - **Role:** AWS SQS is used to decouple the components of the system by providing a queue for data to be processed asynchronously.
-   - **Why SQS?** SQS helps in buffering and managing the flow of data between services. It provides reliable message queuing, ensuring that no data is lost and enabling retry mechanisms if processing fails.
-   - **Integration with Lambda and EC2:** Lambda functions send messages to SQS once data is preprocessed, and EC2 instances retrieve these messages to run ML inference.
+### 4. **VPC with Public and Private Subnets**
+- **What:** Isolated network environment with segmented subnets.
+- **Why:** Public subnets house ALBs; private subnets isolate the ECS tasks (containers).
+- **Benefit:** Improved security and network control.
 
-### 7. **AWS RDS (Relational Database)**
-   - **Role:** RDS is used to store metadata and logs related to network traffic and detection results.
-   - **Why RDS?** RDS is a fully managed relational database service that provides ease of management, scalability, and support for SQL queries. It allows for storing structured data like logs and user information, which can be queried for reporting or auditing purposes.
-   - **Database Type:** PostgreSQL or MySQL could be used based on preference and the need for advanced querying capabilities.
+### 5. **Amazon ECR**
+- **What:** Private container registry for storing Docker images.
+- **Why:** Stores production-ready images for both the Next.js and Flask applications.
+- **Benefit:** Tight integration with ECS, secure, scalable, and version-controlled deployments.
 
-### 8. **AWS CloudWatch (Monitoring and Logging)**
-   - **Role:** CloudWatch is used for monitoring the health of the application and logging events, such as errors and file processing status.
-   - **Why CloudWatch?** CloudWatch integrates well with other AWS services and provides powerful monitoring and logging capabilities. It helps ensure that the system is functioning as expected, and alerts can be set up for any anomalies or failures.
-   - **Metrics:** Metrics like EC2 CPU utilization, S3 bucket activity, Lambda execution times, and more are monitored.
+### 6. **Amazon S3**
+- **What:** Object storage service.
+- **Why:** Stores files such as uploaded datasets and result graphs (optional, for future iterations).
+- **Benefit:** Scalable, durable storage with event integration (e.g., Lambda, SQS) if reintroduced.
+
+### 7. **Amazon CloudWatch**
+- **What:** Monitoring and observability service.
+- **Why:** Tracks metrics, logs, and performance of ECS services and infrastructure.
+- **Benefit:** Centralized visibility and alarms for production reliability.
+
+### 8. **Amazon DynamoDB (Optional / Future)**
+- **What:** Serverless NoSQL database.
+- **Why:** Can be used to store user records, classification results, or audit logs.
+- **Benefit:** Scales seamlessly with minimal configuration and is suitable for fast, low-latency access.
+
+### 9. **VPC Endpoints**
+- **What:** Private links to AWS services from within the VPC.
+- **Why:** Ensures secure communication between ECS and services like S3, ECR, and DynamoDB without traversing the internet.
+- **Benefit:** Increased security and reduced latency.
+
+
+## Data Flow
+
+1. **User Interaction:** The user uploads a file through the Next.js frontend interface.
+2. **File Handling (/tmp):** The uploaded file is sent to the backend Flask API, where it is temporarily stored in the container’s `/tmp` directory.
+3. **Preprocessing:** The backend preprocesses the file, transforming it into a format that is compatible with the machine learning model.
+4. **ML Inference:** The preprocessed data is passed to the trained ML model, which classifies the network traffic.
+5. **Result Retrieval:** The classification result is returned to the frontend via the API and displayed to the user.
+
+
