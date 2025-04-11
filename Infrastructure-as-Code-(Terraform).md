@@ -39,3 +39,25 @@ terraform/
 │   ├── alb/
 │   ├── ecr/
 │   └── monitoring/
+```
+## Terraform Modules Breakdown
+
+The infrastructure is modularized for clarity, reusability, and scalability. Each module is responsible for provisioning a key part of the AWS infrastructure.
+
+### VPC Module
+Handles network isolation and routing.
+- Creates VPC
+- 2 public and 4 private subnets across 2 AZs
+- 1 Internet Gateway(IGW) #To give access to my public subnets within my VPC.
+- 1 route table to route traffic from the public subnets to the Internet Gateway.
+- VPC Endpoints, specifically the 
+  - `com.amazonaws.us-east-1.ecr.api` 
+  - `com.amazonaws.us-east-1.ecr.dkr`
+  - `com.amazonaws.us-east-1.logs`
+  - `com.amazonaws.us-east-1.s3`
+- The private subnets ID's are explicitly defined in the interface endpoints.
+- 1 route table to route traffic from the private subnets to the S3 Gateway endpoint.
+
+**Variables.tf:** This file contains declarations for all the variables used in main.tf. The values for these variables will be defined in the `terraform.tfvars` file for in each environment.
+
+**Outputs.tf:** This outputs various values such as the VPC ID, public and private subnet ID for use by other modules.
