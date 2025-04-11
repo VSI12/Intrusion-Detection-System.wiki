@@ -46,9 +46,20 @@ The infrastructure is modularized for clarity, reusability, and scalability. Eac
 
 ### VPC Module
 Handles network isolation and routing.
-- Creates VPC
-- 2 public and 4 private subnets across 2 AZs
-- 1 Internet Gateway(IGW) #To give access to my public subnets within my VPC.
+- **VPC:**
+    - Single VPC with DNS hostnames and DNS support enabled.
+- **Subnets:**
+    - 2 **Public Subnets** for ALBs — one in each AZ.
+    - 2 **Private Subnets** for ECS services — one in each AZ.
+- **Networking:**
+    - 1 **Internet Gateway(IGW)** is provisioned to give access to my public subnets within my VPC.
+    - 4 **VPC Endpoints** are provided to give access to resources outside the VPC to the resources in the private subnets. 
+      - `com.amazonaws.us-east-1.ecr.api`: enables communication with the ECR API to perform actions like listing the repositories.
+      - `com.amazonaws.us-east-1.ecr.dkr`:Used for pushing and pulling Docker images to/from Amazon ECR. Required by ECS tasks or CI/CD systems interacting with ECR.
+      - `com.amazonaws.us-east-1.logs`:Allows the ECS tasks or other services to send logs to Amazon CloudWatch Logs privately from within the VPC.
+      - `com.amazonaws.us-east-1.s3`:enables private access to Amazon S3 from the VPC — useful for uploading/downloading files without exposing traffic to the internet.
+    - Route tables are configured to associate correct traffic paths (IGW for public, NAT for private).
+
 - 1 route table to route traffic from the public subnets to the Internet Gateway.
 - VPC Endpoints, specifically the 
   - `com.amazonaws.us-east-1.ecr.api` 
